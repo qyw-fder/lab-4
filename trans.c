@@ -22,6 +22,52 @@ int is_transpose(int M, int N, int A[N][M], int B[M][N]);
 char transpose_submit_desc[] = "Transpose submission";
 void transpose_submit(int M, int N, int A[N][M], int B[M][N])
 {
+    int v[8];
+    if ((M == 32 || M == 64) && N == M) {
+        for (int r = 0; r < N; r += 8) {
+            for (int c = 0; c < M; c += 8) {
+                for (int i = r; i < r + (M == 32 ? 8 : 4); ++i) {
+                    for (int j = 0; j < 8; ++j)
+                        v[j] = A[i][c + j];
+                    if (M == 32) {
+                        for (int j = 0; j < 8; ++j)
+                            B[c + j][i] = v[j];
+                    } else {
+                        /* Stage the upper-right quadrant beside the upper-left. */
+                        for (int j = 0; j < 4; ++j) {
+                            B[c + j][i] = v[j];
+                            B[c + j][i + 4] = v[j + 4];
+                        }
+                    }
+                }
+                if (M == 64) {
+                    for (int j = 0; j < 4; ++j) {
+                        for (int i = 0; i < 4; ++i) {
+                            v[i] = A[r + 4 + i][c + j];
+                        }
+                        for (int i = 0; i < 4; ++i)
+                            v[4 + i] = B[c + j][r + 4 + i];
+                        for (int i = 0; i < 4; ++i)
+                            B[c + j][r + 4 + i] = v[i];
+                        for (int i = 0; i < 4; ++i)
+                            B[c + 4 + j][r + i] = v[4 + i];
+                    }
+                    for (int i = r + 4; i < r + 8; ++i) {
+                        for (int j = 4; j < 8; ++j)
+                            v[j] = A[i][c + j];
+                        for (int j = 4; j < 8; ++j)
+                            B[c + j][i] = v[j];
+                    }
+                }
+            }
+        }
+        return;
+    }
+    for (int r = 0; r < N; r += 16)
+        for (int c = 0; c < M; c += 16)
+            for (int i = r; i < r + 16 && i < N; ++i)
+                for (int j = c; j < c + 16 && j < M; ++j)
+                    B[j][i] = A[i][j];
 }
 
 /*
